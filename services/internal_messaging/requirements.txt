@@ -1,8 +1,12 @@
 # Runtime deps for the Internal Messaging System image (pinned to the monorepo).
 fastapi==0.115.0
-uvicorn[standard]==0.30.6
-pydantic==2.9.2
+# uvicorn/pydantic floors are set by mcp 1.29.0 (uvicorn>=0.31.1, pydantic>=2.11.0);
+# the previous 0.30.6 / 2.9.2 pins make the image unresolvable once mcp is added.
+uvicorn[standard]==0.31.1
+pydantic==2.11.10
 httpx==0.27.2
+# real MCP door (transport/mcp/mcp_server.py) — streamable-HTTP on :8090
+mcp==1.29.0
 # durable state (CHAT_STORE=postgres)
 psycopg[binary]==3.2.3
 psycopg-pool==3.2.3

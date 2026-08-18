@@ -93,6 +93,49 @@ services:
     volumes:
       - chatdata:/data
 
+  # The same Internal Messaging service behind a *real* MCP door: JSON-RPC over
+  # streamable-HTTP at http://internal-messaging-mcp:8090/mcp, so a standard MCP
+  # client (the CEO gateway, and the same protocol Customer Support and the Social
+  # Network serve) can `initialize` and call tools. Same image, different command;
+  # the 8080 service above keeps REST and the legacy /mcp/chat routes untouched.
+  # Identity comes from the `login` tool (MCP has no Authorization header), not a
+  # Bearer token — see transport/mcp/mcp_server.py.
+  internal-messaging-mcp:
+    build:
+      context: .
+      dockerfile: services/internal_messaging/Dockerfile
+    container_name: bia-internal-messaging-mcp
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    command: ["python", "-m", "services.internal_messaging.transport.mcp.mcp_server"]
+    ports:
+      - "8090:8090"
+    environment:
+      CHAT_MCP_HOST: 0.0.0.0
+      CHAT_MCP_PORT: 8090
+      # same durable/active/event backends as the REST service — one world, two doors
+      CHAT_STORE: postgres
+      CHAT_DB_URL: postgresql://${POSTGRES_USER:-bitrix}:${POSTGRES_PASSWORD:-bitrix}@postgres:5432/${POSTGRES_DB:-bitrix_internal}
+      CHAT_CACHE: redis
+      CHAT_REDIS_URL: redis://redis:6379/0
+      CHAT_BUS: kafka
+      CHAT_KAFKA_BROKERS: kafka:9092
+      CHAT_KAFKA_TOPIC: chat.message_posted
+    # Override the image's /health probe: this container serves MCP, not REST, and
+    # a bare GET /mcp is a protocol error without a session. Liveness = port open.
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('localhost', 8090), 3).close()"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    volumes:
+      - chatdata:/data
+
 volumes:
   pgdata:
   chatdata:

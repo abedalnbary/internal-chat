@@ -62,11 +62,14 @@ selected. Full env matrix + integration recipes: [`INTEGRATION.md`](INTEGRATION.
 ```bash
 # tests (SQLite + fakes, no infra)
 .venv/Scripts/python.exe -m pytest services/internal_messaging/tests -q
-# serve REST + MCP (dev, SQLite)
+# serve REST + /mcp/chat (dev, SQLite)
 .venv/Scripts/python.exe -m uvicorn services.internal_messaging.app.main:app --port 8085
-# full stack (Postgres + Redis + Kafka)
-docker compose up internal-messaging
+# full stack (Postgres + Redis + Kafka): REST on 8080, real MCP on 8090
+docker compose up -d --build internal-messaging internal-messaging-mcp
 ```
+
+Docker start/stop, smoke tests for both doors, and port-collision fixes:
+[`DOCKER.md`](DOCKER.md).
 
 `CHAT_DB_PATH` overrides the SQLite location. For a replayable run, build the service with
 `FixedClock` + `SeededIdFactory` (see `app/main.build_service`).

@@ -131,9 +131,10 @@ Errors map to HTTP status: `VALIDATION`→400, `NOT_FOUND`→404, `UNAUTHORIZED`
 
 ---
 
-## How to use — MCP door (`mcp_core` agents: CEO, COO)
+## How to use — `/mcp/chat` door (`mcp_core` agents: CEO, COO)
 
-Same identity model, over Streamable-HTTP:
+Same identity model, over a small custom JSON protocol (**not** MCP wire format —
+for a standard MCP client see the next section):
 
 - `GET /mcp/chat/tools` — list the tool specs.
 - `POST /mcp/chat/call` with `{ "tool": "chat.send_message", "args": {…} }` and
@@ -147,12 +148,42 @@ Your `mcp_core` client points at this endpoint with **no tool-code change**:
 
 ```python
 from packages.mcp_core.http_client import HttpMCPClient
-client = HttpMCPClient(http, agent_id="COO-1", base_url="http://internal-messaging:8085")
+client = HttpMCPClient(http, agent_id="COO-1", base_url="http://internal-messaging:8080")
 result = await client.call_tool("chat.send_message", {"channel": cid, "body": "…"}, ctx)
 ```
 
 Over the wire `result.value` arrives as a dict inside the envelope; revalidate with the
 schema (`MessageReceipt`) if you want typed access.
+
+---
+
+## How to use — real MCP door (standard MCP clients)
+
+`http://internal-messaging-mcp:8090/mcp` — JSON-RPC over streamable-HTTP, the same
+protocol Customer Support (FastMCP) and the Social Network (MCP TS SDK) serve. Use
+this if your client does an `initialize` handshake and carries an `Mcp-Session-Id`.
+It is a **separate container on a separate port**; 8080 above is unchanged.
+
+MCP has no `Authorization` header, so identity comes from a tool: call
+**`login(agent_id)`** once after `initialize` and this session acts as that agent
+from then on. The role is resolved from the org registry — you cannot pick it.
+Every other tool fails with a 401 tool error until `login` runs. Membership is
+unchanged: `login` says who you are, not what you can reach.
+
+Tools: `login`, `send_message`, `read_channel`, `list_channels`, `create_channel`,
+`add_member` — same arguments as the `chat.*` specs, same raw `ToolResult` envelope
+(`ok`, `value`, `error`, `meta`) as the return value.
+
+```python
+from mcp import ClientSession
+from mcp.client.streamable_http import streamablehttp_client
+
+async with streamablehttp_client("http://localhost:8090/mcp") as (read, write, _):
+    async with ClientSession(read, write) as session:
+        await session.initialize()
+        await session.call_tool("login", {"agent_id": "CEO-1"})
+        result = await session.call_tool("list_channels", {})
+```
 
 ---
 
